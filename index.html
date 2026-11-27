@@ -1,0 +1,1763 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ちょいメモワールド</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'M PLUS Rounded 1c', 'Inter', sans-serif;
+            overflow: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* キャラクターの歩行アニメーション */
+        @keyframes walkBob {
+            0%, 100% { transform: translateY(0) rotate(0deg) scaleY(1); }
+            25% { transform: translateY(-7px) rotate(-4deg) scaleY(1.03); }
+            50% { transform: translateY(0) rotate(0deg) scaleY(0.96); }
+            75% { transform: translateY(-7px) rotate(4deg) scaleY(1.03); }
+        }
+        .char-walking {
+            animation: walkBob 0.55s infinite ease-in-out;
+        }
+
+        /* キャラの輪郭を際立たせるドロップシャドウ */
+        .char-cutout {
+            filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35));
+        }
+        .pixel-art-render {
+            image-rendering: pixelated;
+        }
+        .char-walking {
+            animation: walkBob 0.5s infinite ease-in-out;
+        }
+
+        /* 吹き出しアニメーション */
+        @keyframes popIn {
+            0% { transform: scale(0.5) translateY(10px); opacity: 0; }
+            70% { transform: scale(1.05) translateY(-2px); opacity: 1; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+        .speech-bubble {
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            position: relative;
+        }
+        /* 吹き出しのしっぽ（どのキャラが喋っているか明確にする三角ポインター） */
+        .speech-bubble::before {
+            content: '';
+            position: absolute;
+            bottom: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 10px 9px 0 9px;
+            border-style: solid;
+            border-color: #6366f1 transparent transparent transparent;
+        }
+        .speech-bubble::after {
+            content: '';
+            position: absolute;
+            bottom: -7px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 8px 7px 0 7px;
+            border-style: solid;
+            border-color: #ffffff transparent transparent transparent;
+        }
+        /* 喋っている時のキャラ強調グロー */
+        .char-talking-glow {
+            filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.95)) drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35)) !important;
+        }
+
+        /* 雨・雪パーティクル */
+        @keyframes fallRain {
+            0% { transform: translateY(-10vh) translateX(0); }
+            100% { transform: translateY(110vh) translateX(-15px); }
+        }
+        @keyframes fallSnow {
+            0% { transform: translateY(-10vh) translateX(0) rotate(0deg); }
+            50% { transform: translateY(50vh) translateX(15px) rotate(180deg); }
+            100% { transform: translateY(110vh) translateX(-10px) rotate(360deg); }
+        }
+        @keyframes fallPetal {
+            0% { transform: translateY(-10vh) translateX(0) rotate(0deg); opacity: 0.9; }
+            50% { transform: translateY(50vh) translateX(35px) rotate(180deg); opacity: 0.9; }
+            100% { transform: translateY(110vh) translateX(-20px) rotate(360deg); opacity: 0.4; }
+        }
+        .rain-drop {
+            position: absolute;
+            width: 2px;
+            height: 18px;
+            background: rgba(255, 255, 255, 0.5);
+            animation: fallRain linear infinite;
+        }
+        .snow-flake {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background: white;
+            border-radius: 50%;
+            opacity: 0.85;
+            animation: fallSnow linear infinite;
+        }
+        .season-particle {
+            position: absolute;
+            pointer-events: none;
+            animation: fallPetal linear infinite;
+        }
+        /* キャラクター足元の綺麗な楕円影 */
+        .char-oval-shadow {
+            width: 112px;
+            height: 20px;
+            border-radius: 50%;
+            background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.38) 0%, rgba(0, 0, 0, 0.16) 55%, rgba(0, 0, 0, 0) 75%);
+            margin-top: -10px;
+            pointer-events: none;
+        }
+
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.05);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0,0,0,0.2);
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen relative bg-sky-400 transition-colors duration-1000">
+
+    <!-- 天候＆季節エフェクトレイヤー -->
+    <div id="weather-effects" class="pointer-events-none fixed inset-0 z-10 overflow-hidden"></div>
+    <div id="season-effects" class="pointer-events-none fixed inset-0 z-10 overflow-hidden"></div>
+
+    <!-- ヘッダー（時間・天気・画面切替） -->
+    <header class="fixed top-0 left-0 right-0 z-30 p-3 sm:p-4 flex flex-wrap justify-between items-center gap-2 pointer-events-none">
+        <!-- 時間＆天気バッジ -->
+        <div class="pointer-events-auto bg-white/85 backdrop-blur-md shadow-lg rounded-2xl px-3.5 py-2 flex items-center gap-3 border border-white/50">
+            <div class="flex flex-col">
+                <div class="flex items-center gap-1.5 text-xs font-bold text-slate-500">
+                    <i class="fa-solid fa-location-dot text-rose-500"></i>
+                    <span id="location-label">広島 (JST)</span>
+                </div>
+                <div id="jst-clock" class="text-lg sm:text-xl font-black text-slate-800 tracking-tight leading-none mt-0.5">
+                    --:--
+                </div>
+            </div>
+            <div class="h-8 w-[1px] bg-slate-200"></div>
+            <button onclick="cycleWeatherDebug()" title="クリックで天気をテスト切替" class="flex items-center gap-2 hover:bg-slate-100/80 p-1.5 rounded-xl transition cursor-pointer">
+                <span id="weather-icon" class="text-2xl">☀️</span>
+                <div class="text-left">
+                    <div id="weather-text" class="text-xs font-bold text-slate-700">読み込み中</div>
+                    <div id="temp-text" class="text-[11px] font-semibold text-slate-500">--°C</div>
+                </div>
+            </button>
+        </div>
+
+        <!-- 月ごとの広場セレクター（ホーム画面用） -->
+        <div id="month-selector-bar" class="pointer-events-auto order-3 sm:order-2 w-full sm:w-auto flex justify-center">
+            <div class="bg-white/90 backdrop-blur-md shadow-lg rounded-2xl px-2 py-1.5 flex items-center gap-2 border border-white/60">
+                <button onclick="changeSelectedMonth(-1)" title="前の月へ" class="w-8 h-8 rounded-xl hover:bg-slate-100 active:scale-90 flex items-center justify-center text-slate-700 transition cursor-pointer">
+                    <i class="fa-solid fa-chevron-left text-xs"></i>
+                </button>
+                <div class="px-2 text-center min-w-[138px]">
+                    <div id="selected-month-label" class="text-sm font-black text-slate-800 leading-tight">2026年 11月</div>
+                    <div id="selected-season-label" class="text-[10px] font-bold text-amber-600 leading-tight">🍁 晩秋・紅葉の広場</div>
+                </div>
+                <button onclick="changeSelectedMonth(1)" title="次の月へ" class="w-8 h-8 rounded-xl hover:bg-slate-100 active:scale-90 flex items-center justify-center text-slate-700 transition cursor-pointer">
+                    <i class="fa-solid fa-chevron-right text-xs"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- 画面切替タブ -->
+        <div class="pointer-events-auto order-2 sm:order-3 bg-white/85 backdrop-blur-md shadow-lg rounded-2xl p-1 flex gap-1 border border-white/50">
+            <button id="tab-home" onclick="switchView('home')" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition bg-indigo-600 text-white shadow">
+                <i class="fa-solid fa-earth-asia"></i>
+                <span>広場</span>
+            </button>
+            <button id="tab-list" onclick="switchView('list')" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition text-slate-600 hover:bg-slate-100">
+                <i class="fa-solid fa-book-open"></i>
+                <span>メモ一覧</span>
+                <span id="memo-count-badge" class="bg-slate-200 text-slate-700 text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ==================== 1. ホーム画面（キャラ生活広場） ==================== -->
+    <main id="view-home" class="w-full h-full relative overflow-hidden">
+        <!-- 空の装飾（太陽・月・雲・星） -->
+        <div id="sky-celestial" class="absolute top-16 right-10 sm:right-20 w-20 h-20 rounded-full transition-all duration-1000 pointer-events-none"></div>
+        <div id="sky-stars" class="absolute inset-0 pointer-events-none opacity-0 transition-opacity duration-1000"></div>
+
+        <!-- 遠景の山・シルエット -->
+        <svg class="absolute bottom-[48%] left-0 w-full h-32 sm:h-48 pointer-events-none opacity-40 transition-colors duration-1000" id="bg-hills" viewBox="0 0 1440 320" preserveAspectRatio="none">
+            <path fill="currentColor" d="M0,224L80,197.3C160,171,320,117,480,122.7C640,128,800,192,960,208C1120,224,1280,192,1360,176L1440,160L1440,320L1360,320C1280,320,1120,320,960,320C800,320,640,320,480,320C320,320,160,320,80,320L0,320Z"></path>
+        </svg>
+
+        <!-- 地面フィールド（どうぶつの森風の広い曲面フィールド） -->
+        <div id="ground-field" class="absolute bottom-0 left-[-15%] right-[-15%] h-[58%] rounded-t-[100%] shadow-inner transition-colors duration-1000 border-t-8 border-black/5">
+            <!-- 地面の草花・小石装飾 -->
+            <div id="ground-decorations" class="w-full h-full relative"></div>
+        </div>
+
+        <!-- キャラクターたちが歩き回るステージ -->
+        <div id="character-stage" class="absolute inset-0 z-20 pointer-events-none">
+            <!-- ここにキャラクターDOMが動的に配置される -->
+        </div>
+
+        <!-- キャラが0人の時の案内 -->
+        <div id="empty-home-hint" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center pointer-events-none px-4 text-center">
+            <div class="bg-white/80 backdrop-blur-md p-6 rounded-3xl shadow-xl max-w-sm border border-white">
+                <div class="text-4xl mb-2">✨📝✨</div>
+                <h2 id="empty-home-title" class="text-lg font-black text-slate-800">この月の住人はいません</h2>
+                <p id="empty-home-desc" class="text-xs sm:text-sm text-slate-600 mt-1">下のボタンからメモを書くと、その内容から個性バラバラなキャラクターが誕生してこの月の広場で暮らし始めます！</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- ==================== 2. メモ一覧画面 ==================== -->
+    <section id="view-list" class="hidden w-full h-full pt-20 pb-28 px-4 sm:px-8 overflow-y-auto z-20 relative bg-slate-50/90 backdrop-blur-md">
+        <div class="max-w-3xl mx-auto">
+            <div class="flex justify-between items-end mb-4">
+                <div>
+                    <h2 class="text-xl sm:text-2xl font-black text-slate-800">メモ＆住人名鑑</h2>
+                    <p class="text-xs text-slate-500">タップするとメモの全文とキャラクターの詳細が見られます</p>
+                </div>
+            </div>
+
+            <!-- メモカード一覧コンテナ -->
+            <div id="memo-list-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <!-- JSで動的生成 -->
+            </div>
+
+            <div id="empty-list-hint" class="hidden text-center py-20 text-slate-400">
+                <i class="fa-regular fa-note-sticky text-4xl mb-2"></i>
+                <p class="text-sm font-bold">まだメモがありません</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 共通：画面下中央のメモ作成ボタン ==================== -->
+    <div class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40">
+        <button onclick="openCreateModal()" class="group relative flex items-center gap-2.5 px-7 py-4 rounded-full bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white font-black text-base shadow-[0_10px_30px_rgba(99,102,241,0.5)] hover:shadow-[0_14px_35px_rgba(236,72,153,0.6)] hover:scale-105 active:scale-95 transition-all duration-200 border-2 border-white/40 cursor-pointer">
+            <i class="fa-solid fa-plus text-lg group-hover:rotate-90 transition-transform duration-300"></i>
+            <span>メモを書く</span>
+        </button>
+    </div>
+
+    <!-- ==================== モーダル1：新規メモ作成 ==================== -->
+    <div id="modal-create" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-100 animate-[popIn_0.25s_ease-out]">
+            <div class="bg-gradient-to-r from-indigo-600 to-pink-600 px-6 py-4 flex justify-between items-center text-white">
+                <div class="flex items-center gap-2 font-black text-lg">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <span>新しいメモを作成</span>
+                </div>
+                <button onclick="closeCreateModal()" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleCreateMemo(event)" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">タイトル <span class="text-rose-500">*</span></label>
+                    <input type="text" id="memo-title-input" required maxlength="40" placeholder="例：宇宙の果てのラーメン屋" class="w-full px-4 py-3 rounded-2xl bg-slate-100 border-2 border-transparent focus:border-indigo-500 focus:bg-white outline-none font-bold text-slate-800 transition">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">本文 <span class="text-slate-400 font-normal">（任意・タイトルだけでもOK！）</span></label>
+                    <textarea id="memo-body-input" rows="4" maxlength="500" placeholder="空欄のままでもタイトルだけでキャラが誕生します！詳しく書くとさらに個性が出ます。" class="w-full px-4 py-3 rounded-2xl bg-slate-100 border-2 border-transparent focus:border-indigo-500 focus:bg-white outline-none text-slate-700 text-sm leading-relaxed transition resize-none"></textarea>
+                </div>
+
+                <div class="pt-2 flex gap-2">
+                    <button type="button" onclick="closeCreateModal()" class="flex-1 py-3.5 rounded-2xl font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
+                        キャンセル
+                    </button>
+                    <button type="submit" id="submit-memo-btn" class="flex-[2] py-3.5 rounded-2xl font-black text-white bg-gradient-to-r from-indigo-600 to-pink-600 hover:opacity-95 shadow-lg transition flex items-center justify-center gap-2">
+                        <span>保存してキャラ召喚！</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== ローディングオーバーレイ（キャラ生成中） ==================== -->
+    <div id="loading-overlay" class="hidden fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center text-white">
+        <div class="w-20 h-20 border-4 border-white/20 border-t-pink-500 rounded-full animate-spin mb-6"></div>
+        <h3 class="text-xl font-black tracking-wide mb-2" id="loading-title">次元ゲートを開放中...</h3>
+        <p class="text-sm text-slate-300 max-w-xs" id="loading-sub">メモの言葉からキャラクターの魂と世界観を構築しています</p>
+    </div>
+
+    <!-- ==================== モーダル2：メモ＆キャラ詳細表示 ==================== -->
+    <div id="modal-detail" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+            <!-- 上部キャラビジュアルエリア -->
+            <div id="detail-header-bg" class="relative p-6 pb-8 bg-gradient-to-br from-indigo-500 to-purple-700 text-white flex flex-col items-center text-center">
+                <button onclick="closeDetailModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-black/25 hover:bg-black/40 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+
+                <!-- 世界観バッジ -->
+                <span id="detail-world-badge" class="px-3 py-1 rounded-full text-[11px] font-black bg-black/30 backdrop-blur-sm border border-white/20 mb-3">
+                    世界観タグ
+                </span>
+
+                <!-- キャラ立ち絵（全身・透過切り抜き） -->
+                <div class="w-36 h-36 flex items-center justify-center mb-2 relative">
+                    <img id="detail-char-img" src="" alt="Character" class="w-full h-full object-contain char-cutout">
+                </div>
+
+                <h2 id="detail-char-name" class="text-2xl font-black tracking-tight">キャラ名</h2>
+                <p id="detail-char-catchphrase" class="text-xs text-white/90 mt-1 italic">「セリフ」</p>
+                <span id="detail-temp-badge" class="hidden mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/90 text-slate-900">
+                    ✨ 仮の絵文字キャラ（画像再生成が可能）
+                </span>
+            </div>
+
+            <!-- 下部メモ本文エリア -->
+            <div class="p-6 overflow-y-auto space-y-4 flex-1">
+                <div>
+                    <div class="flex items-center justify-between text-xs text-slate-400 font-bold mb-1">
+                        <span>MEMO TITLE</span>
+                        <span id="detail-date">2026/11/27</span>
+                    </div>
+                    <h3 id="detail-memo-title" class="text-lg font-black text-slate-800">メモタイトル</h3>
+                </div>
+
+                <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200/70">
+                    <div class="text-[11px] font-bold text-slate-400 mb-1">MEMO BODY</div>
+                    <p id="detail-memo-body" class="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">本文</p>
+                </div>
+            </div>
+
+            <!-- フッターアクション -->
+            <div class="p-4 border-t border-slate-100 flex flex-wrap justify-between items-center gap-2 bg-slate-50">
+                <button id="detail-delete-btn" class="px-4 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-trash"></i> このメモと住人を消す
+                </button>
+                <div class="flex items-center gap-2">
+                    <button id="detail-regenerate-btn" class="px-4 py-2.5 rounded-xl text-xs font-black bg-amber-500 hover:bg-amber-600 text-white shadow transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-rotate"></i>
+                        <span>画像を生成し直す</span>
+                    </button>
+                    <button onclick="closeDetailModal()" class="px-5 py-2.5 rounded-xl text-xs font-black bg-slate-800 text-white hover:bg-slate-700 transition cursor-pointer">
+                        閉じる
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- カスタムトースト通知 -->
+    <div id="toast-box" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300">
+        <div id="toast-msg" class="bg-slate-900/90 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg"></div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 状態管理＆定数定義
+        // =========================================================================
+        const STORAGE_KEY = 'memoverse_memos_v1';
+        let memos = [];
+        let activeEntities = [];
+        let currentView = 'home';
+        let selectedMonthKey = '';
+        let animationFrameId = null;
+
+        // 天気状態（初期値・Open-Meteoから広島の天気を取得）
+        let currentWeather = {
+            condition: 'clear', // 'clear' | 'clouds' | 'rain' | 'snow'
+            label: '晴れ',
+            icon: '☀️',
+            temp: 15
+        };
+        const weatherCycle = [
+            { condition: 'clear', label: '晴れ', icon: '☀️', temp: 16 },
+            { condition: 'clouds', label: 'くもり', icon: '☁️', temp: 13 },
+            { condition: 'rain', label: '雨', icon: '🌧️', temp: 11 },
+            { condition: 'snow', label: '雪', icon: '❄️', temp: 1 }
+        ];
+        let weatherDebugIndex = 0;
+
+        // スマブラ的な世界観プリセット（メモ内容との適合性を最優先しつつ多様なタッチに対応）
+        const WORLD_STYLES = [
+            {
+                id: 'yuruchara',
+                label: 'ご当地ゆるキャラ風',
+                bgGradient: 'from-yellow-300 to-amber-500',
+                artPrompt: 'Japanese local mascot yuru-chara character, super chubby cute round body, simple friendly face, soft pastel colors, solid pure white background #FFFFFF, isolated full body character, no text, no scenery'
+            },
+            {
+                id: 'cartoon',
+                label: '90sカートゥーン調',
+                bgGradient: 'from-amber-400 to-orange-500',
+                artPrompt: '1990s rubber-hose cartoon character, expressive pie eyes, thick black ink outlines, energetic slapstick pose, vibrant cel colors, solid pure white background #FFFFFF, isolated full body character, no text, no scenery'
+            },
+            {
+                id: 'claymation',
+                label: 'クレイアニメ風',
+                bgGradient: 'from-pink-400 to-rose-500',
+                artPrompt: 'stop-motion claymation character, handcrafted plasticine clay texture, subtle fingerprint details, rounded cute proportions, studio soft lighting, solid pure white background #FFFFFF, isolated full body character, no text, no scenery'
+            },
+            {
+                id: 'doodle_comic',
+                label: 'ゆる手描き落書き風',
+                bgGradient: 'from-sky-400 to-indigo-500',
+                artPrompt: 'charming hand-drawn felt-tip marker doodle character, quirky proportions, cozy sketch aesthetic, simple flat colors, solid pure white background #FFFFFF, isolated full body character, no text, no scenery'
+            },
+            {
+                id: 'watercolor_fairy',
+                label: '絵本水彩ファンタジー',
+                bgGradient: 'from-emerald-400 to-teal-600',
+                artPrompt: 'children picture book watercolor and ink illustration character, gentle whimsical nature spirit or traveler, soft washes, warm storybook charm, solid pure white background #FFFFFF, isolated full body character, no text, no scenery'
+            },
+            {
+                id: 'pixel_rpg',
+                label: '16bitドット絵RPG',
+                bgGradient: 'from-emerald-500 to-cyan-700',
+                artPrompt: '16-bit SNES pixel art RPG sprite character, crisp pixel edges, classic fantasy or adventure attire, solid pure white background #FFFFFF, isolated full body character, no text, no scenery'
+            },
+            {
+                id: 'ps_scifi',
+                label: 'PS5リアルSF路線',
+                bgGradient: 'from-slate-700 to-cyan-900',
+                artPrompt: 'high-end PS5 next-gen realistic sci-fi character, detailed tactical suit or sleek cybernetic armor, realistic PBR materials, dramatic rim light, solid pure white background #FFFFFF, isolated full body character, no text, no scenery'
+            },
+            {
+                id: 'anime_mecha',
+                label: '熱血スーパーロボット',
+                bgGradient: 'from-red-500 to-blue-700',
+                artPrompt: 'classic Japanese super robot mecha character design, heroic proportions, metallic armor plating, dynamic stance, solid pure white background #FFFFFF, isolated full body character, no text, no scenery'
+            }
+        ];
+
+        // =========================================================================
+        // 日本時間（JST）・月別季節・広島の天気連動
+        // =========================================================================
+        function getJSTDate() {
+            const now = new Date();
+            const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
+            return new Date(utc + (9 * 3600000));
+        }
+
+        function getCurrentJSTMonthKey() {
+            const jst = getJSTDate();
+            const y = jst.getFullYear();
+            const m = String(jst.getMonth() + 1).padStart(2, '0');
+            return `${y}-${m}`;
+        }
+
+        function getMemoMonthKey(memo) {
+            if (memo.monthKey) return memo.monthKey;
+            if (memo.createdAt) {
+                const parts = memo.createdAt.split('/');
+                if (parts.length >= 2) {
+                    return `${parts[0]}-${String(parts[1]).padStart(2, '0')}`;
+                }
+            }
+            return getCurrentJSTMonthKey();
+        }
+
+        function updateJSTClock() {
+            const jst = getJSTDate();
+            const hh = String(jst.getHours()).padStart(2, '0');
+            const mm = String(jst.getMinutes()).padStart(2, '0');
+            document.getElementById('jst-clock').textContent = `${hh}:${mm}`;
+            updateEnvironmentTheme(jst.getHours());
+        }
+
+        function getSeasonInfo(monthNum) {
+            const table = {
+                1: { label: '❄️ 真冬・初春の広場', groundColor: '#cbd5e1', hillColor: '#94a3b8', deco: ['⛄', '❄️', '🌲'], particle: '❄️', particleCount: 14 },
+                2: { label: '❄️ 残冬・梅の気配', groundColor: '#bbf7d0', hillColor: '#86efac', deco: ['🌱', '❄️', '🌸'], particle: '❄️', particleCount: 10 },
+                3: { label: '🌸 早春・桜の芽吹き', groundColor: '#86efac', hillColor: '#4ade80', deco: ['🌸', '🌱', '🌷'], particle: '🌸', particleCount: 18 },
+                4: { label: '🌸 春爛漫・桜吹雪', groundColor: '#6ee7b7', hillColor: '#34d399', deco: ['🌸', '🌷', '🦋'], particle: '🌸', particleCount: 24 },
+                5: { label: '🌿 初夏・新緑の風', groundColor: '#4ade80', hillColor: '#22c55e', deco: ['🍀', '🌼', '🌿'], particle: '🍃', particleCount: 14 },
+                6: { label: '🌧️ 梅雨・あじさい広場', groundColor: '#34d399', hillColor: '#10b981', deco: ['💠', '🌿', '🐸'], particle: '💧', particleCount: 12 },
+                7: { label: '☀️ 真夏・太陽と青草', groundColor: '#22c55e', hillColor: '#16a34a', deco: ['🌻', '🍉', '🌴'], particle: '✨', particleCount: 10 },
+                8: { label: '🌻 盛夏・ひまわりと入道雲', groundColor: '#16a34a', hillColor: '#15803d', deco: ['🌻', '🌾', '🎐'], particle: '✨', particleCount: 12 },
+                9: { label: '🌾 初秋・ススキとそよ風', groundColor: '#a3e635', hillColor: '#84cc16', deco: ['🌾', '🍄', '🌰'], particle: '🍂', particleCount: 12 },
+                10: { label: '🍁 仲秋・色づく木々', groundColor: '#bef264', hillColor: '#a3e635', deco: ['🍁', '🍄', '🌰'], particle: '🍁', particleCount: 18 },
+                11: { label: '🍁 晩秋・紅葉の広場', groundColor: '#d97706', hillColor: '#b45309', deco: ['🍁', '🍂', '🌰'], particle: '🍂', particleCount: 22 },
+                12: { label: '🎄 師走・冬のイルミネーション', groundColor: '#cbd5e1', hillColor: '#64748b', deco: ['🎄', '❄️', '⛄'], particle: '❄️', particleCount: 20 }
+            };
+            return table[monthNum] || table[11];
+        }
+
+        function applySeasonTheme() {
+            const parts = (selectedMonthKey || getCurrentJSTMonthKey()).split('-');
+            const year = parseInt(parts[0], 10) || 2026;
+            const monthNum = parseInt(parts[1], 10) || 11;
+
+            document.getElementById('selected-month-label').textContent = `${year}年 ${monthNum}月`;
+            const season = getSeasonInfo(monthNum);
+            document.getElementById('selected-season-label').textContent = season.label;
+
+            // 地面＆遠景の季節カラー反映
+            const groundEl = document.getElementById('ground-field');
+            const hillsEl = document.getElementById('bg-hills');
+            if (groundEl) groundEl.style.backgroundColor = season.groundColor;
+            if (hillsEl) hillsEl.style.color = season.hillColor;
+
+            // 地面の季節デコレーション配置
+            const decoContainer = document.getElementById('ground-decorations');
+            if (decoContainer) {
+                decoContainer.innerHTML = '';
+                for (let i = 0; i < 14; i++) {
+                    const item = document.createElement('div');
+                    item.className = 'absolute text-lg sm:text-xl opacity-85 select-none pointer-events-none';
+                    item.style.left = `${14 + Math.random() * 72}%`;
+                    item.style.top = `${10 + Math.random() * 68}%`;
+                    item.textContent = season.deco[i % season.deco.length];
+                    decoContainer.appendChild(item);
+                }
+            }
+
+            // 季節パーティクル（桜・落ち葉・雪など）
+            const seasonLayer = document.getElementById('season-effects');
+            if (seasonLayer) {
+                seasonLayer.innerHTML = '';
+                for (let i = 0; i < season.particleCount; i++) {
+                    const p = document.createElement('div');
+                    p.className = 'season-particle text-base sm:text-lg';
+                    p.textContent = season.particle;
+                    p.style.left = `${Math.random() * 100}vw`;
+                    p.style.animationDuration = `${6 + Math.random() * 6}s`;
+                    p.style.animationDelay = `${Math.random() * 6}s`;
+                    seasonLayer.appendChild(p);
+                }
+            }
+        }
+
+        function changeSelectedMonth(delta) {
+            const parts = (selectedMonthKey || getCurrentJSTMonthKey()).split('-');
+            let year = parseInt(parts[0], 10) || 2026;
+            let monthIndex = (parseInt(parts[1], 10) || 11) - 1 + delta;
+
+            while (monthIndex < 0) {
+                monthIndex += 12;
+                year -= 1;
+            }
+            while (monthIndex >= 12) {
+                monthIndex -= 12;
+                year += 1;
+            }
+
+            selectedMonthKey = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+            applySeasonTheme();
+            syncEntitiesWithMemos();
+            const [y, m] = selectedMonthKey.split('-');
+            showToast(`${y}年${parseInt(m, 10)}月の広場に切り替えました`);
+        }
+
+        function updateEnvironmentTheme(hour) {
+            const body = document.body;
+            const celestial = document.getElementById('sky-celestial');
+            const stars = document.getElementById('sky-stars');
+            const ground = document.getElementById('ground-field');
+            const hills = document.getElementById('bg-hills');
+            const parts = (selectedMonthKey || getCurrentJSTMonthKey()).split('-');
+            const season = getSeasonInfo(parseInt(parts[1], 10) || 11);
+
+            // 時間帯（朝・昼・夕方・夜）の空グラデーション決定
+            let skyClass = 'from-sky-400 via-sky-300 to-cyan-200 bg-gradient-to-b';
+            let isNight = false;
+            let groundFilter = 'brightness(1.0)';
+
+            if (hour >= 5 && hour < 8) {
+                // 朝焼け
+                skyClass = 'from-indigo-400 via-rose-300 to-amber-200 bg-gradient-to-b';
+                groundFilter = 'brightness(0.95) saturate(1.05)';
+            } else if (hour >= 8 && hour < 16) {
+                // 昼
+                skyClass = 'from-sky-500 via-sky-300 to-blue-100 bg-gradient-to-b';
+                groundFilter = 'brightness(1.02)';
+            } else if (hour >= 16 && hour < 19) {
+                // 夕方
+                skyClass = 'from-indigo-700 via-orange-500 to-amber-300 bg-gradient-to-b';
+                groundFilter = 'brightness(0.85) sepia(0.18)';
+            } else {
+                // 夜（19時〜翌5時）
+                skyClass = 'from-slate-950 via-indigo-950 to-slate-900 bg-gradient-to-b';
+                isNight = true;
+                groundFilter = 'brightness(0.55) contrast(1.1)';
+            }
+
+            // 天気による空の補正
+            if (currentWeather.condition === 'rain') {
+                skyClass = isNight
+                    ? 'from-slate-950 via-slate-800 to-slate-700 bg-gradient-to-b'
+                    : 'from-slate-600 via-slate-500 to-slate-400 bg-gradient-to-b';
+                groundFilter = 'brightness(0.72) saturate(0.75)';
+            } else if (currentWeather.condition === 'clouds' && !isNight) {
+                skyClass = 'from-slate-400 via-slate-300 to-slate-200 bg-gradient-to-b';
+                groundFilter = 'brightness(0.92)';
+            }
+
+            body.className = `w-screen h-screen relative transition-all duration-1000 ${skyClass}`;
+            if (ground) {
+                ground.style.backgroundColor = season.groundColor;
+                ground.style.filter = groundFilter;
+            }
+            if (hills) {
+                hills.style.color = season.hillColor;
+                hills.style.filter = groundFilter;
+            }
+
+            // 太陽・月の表示
+            if (currentWeather.condition === 'rain') {
+                celestial.style.opacity = '0';
+            } else {
+                celestial.style.opacity = '1';
+                if (isNight) {
+                    celestial.className = 'absolute top-16 right-10 sm:right-20 w-16 h-16 rounded-full bg-amber-100 shadow-[0_0_35px_rgba(254,243,199,0.85)] transition-all duration-1000 pointer-events-none';
+                } else {
+                    celestial.className = 'absolute top-16 right-10 sm:right-20 w-20 h-20 rounded-full bg-amber-300 shadow-[0_0_50px_rgba(253,224,71,0.9)] transition-all duration-1000 pointer-events-none';
+                }
+            }
+
+            // 夜の星空
+            stars.style.opacity = (isNight && currentWeather.condition !== 'rain') ? '1' : '0';
+            renderWeatherParticles();
+        }
+
+        function renderWeatherParticles() {
+            const container = document.getElementById('weather-effects');
+            container.innerHTML = '';
+
+            if (currentWeather.condition === 'rain') {
+                for (let i = 0; i < 45; i++) {
+                    const drop = document.createElement('div');
+                    drop.className = 'rain-drop';
+                    drop.style.left = `${Math.random() * 100}vw`;
+                    drop.style.animationDuration = `${0.5 + Math.random() * 0.4}s`;
+                    drop.style.animationDelay = `${Math.random() * 2}s`;
+                    container.appendChild(drop);
+                }
+            } else if (currentWeather.condition === 'snow') {
+                for (let i = 0; i < 30; i++) {
+                    const flake = document.createElement('div');
+                    flake.className = 'snow-flake';
+                    flake.style.left = `${Math.random() * 100}vw`;
+                    flake.style.animationDuration = `${4 + Math.random() * 4}s`;
+                    flake.style.animationDelay = `${Math.random() * 4}s`;
+                    container.appendChild(flake);
+                }
+            }
+        }
+
+        function updateWeatherUI() {
+            document.getElementById('weather-icon').textContent = currentWeather.icon;
+            document.getElementById('weather-text').textContent = currentWeather.label;
+            document.getElementById('temp-text').textContent = `${currentWeather.temp}°C`;
+            updateEnvironmentTheme(getJSTDate().getHours());
+        }
+
+        // 広島の実際の天気をOpen-Meteo APIから取得
+        async function fetchHiroshimaWeather() {
+            try {
+                const url = 'https://api.open-meteo.com/v1/forecast?latitude=34.3853&longitude=132.4553&current=temperature_2m,weather_code&timezone=Asia%2FTokyo';
+                const res = await fetch(url);
+                if (!res.ok) throw new Error('Weather API error');
+                const data = await res.json();
+                const code = data.current?.weather_code ?? 0;
+                const temp = Math.round(data.current?.temperature_2m ?? 15);
+
+                let condition = 'clear';
+                let label = '晴れ';
+                let icon = '☀️';
+
+                if (code === 0 || code === 1) {
+                    condition = 'clear'; label = '晴れ'; icon = '☀️';
+                } else if (code >= 2 && code <= 3 || code === 45 || code === 48) {
+                    condition = 'clouds'; label = 'くもり'; icon = '☁️';
+                } else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) {
+                    condition = 'rain'; label = '雨'; icon = '🌧️';
+                } else if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) {
+                    condition = 'snow'; label = '雪'; icon = '❄️';
+                }
+
+                currentWeather = { condition, label, icon, temp };
+                updateWeatherUI();
+            } catch (e) {
+                // オフラインや制限時はデフォルト表示を維持
+                updateWeatherUI();
+            }
+        }
+
+        // 天気アイコンクリックでテスト切替も可能
+        function cycleWeatherDebug() {
+            weatherDebugIndex = (weatherDebugIndex + 1) % weatherCycle.length;
+            currentWeather = { ...weatherCycle[weatherDebugIndex] };
+            updateWeatherUI();
+            showToast(`天気を「${currentWeather.label}」に切り替えました`);
+        }
+
+        function initStars() {
+            const starsEl = document.getElementById('sky-stars');
+            starsEl.innerHTML = '';
+            for (let i = 0; i < 45; i++) {
+                const star = document.createElement('div');
+                const size = Math.random() * 2.5 + 1;
+                star.style.position = 'absolute';
+                star.style.width = `${size}px`;
+                star.style.height = `${size}px`;
+                star.style.backgroundColor = '#ffffff';
+                star.style.borderRadius = '50%';
+                star.style.top = `${Math.random() * 55}%`;
+                star.style.left = `${Math.random() * 100}%`;
+                star.style.opacity = `${0.4 + Math.random() * 0.6}`;
+                starsEl.appendChild(star);
+            }
+        }
+
+        // =========================================================================
+        // AI キャラクター＆世界観生成エンジン（メモ内容との適合性を最優先）
+        // =========================================================================
+        function inferWorldStyleFromContent(title, body) {
+            const text = `${title} ${body}`.toLowerCase();
+
+            // メモ内容のキーワード・テーマに合うスタイルを優先判定
+            if (/sf|宇宙|未来|サイバー|ロボット|ai|プログラム|コード|システム|ゲーム|企画|設計|分析|実験/.test(text)) {
+                return WORLD_STYLES.find(w => w.id === 'ps_scifi') || WORLD_STYLES[6];
+            }
+            if (/旅行|旅|自然|山|森|海|島|ニュージーランド|羊|キャンプ|散歩|花|空|風|カフェ|パン|お菓子|絵本|夢/.test(text)) {
+                return WORLD_STYLES.find(w => w.id === 'watercolor_fairy') || WORLD_STYLES[4];
+            }
+            if (/買い物|料理|レシピ|ごはん|ラーメン|おやつ|日常|予定|家事|おもしろ|ネタ|笑|ドタバタ/.test(text)) {
+                return WORLD_STYLES.find(w => w.id === 'cartoon') || WORLD_STYLES[1];
+            }
+            if (/ゆる|癒やし|まったり|眠い|ねむい|動物|猫|犬|もち|ふわふわ|休日/.test(text)) {
+                return WORLD_STYLES.find(w => w.id === 'yuruchara') || WORLD_STYLES[0];
+            }
+            if (/クエスト|冒険|装備|レベル|ボス|攻略|レトロ|ドット/.test(text)) {
+                return WORLD_STYLES.find(w => w.id === 'pixel_rpg') || WORLD_STYLES[5];
+            }
+            if (/工作|粘土|手作り|クラフト|フィギュア|かわいい/.test(text)) {
+                return WORLD_STYLES.find(w => w.id === 'claymation') || WORLD_STYLES[2];
+            }
+
+            // キーワードで明確に決まらない場合のみ、直近と被らないように選択
+            const recentWorldIds = memos.slice(0, 2).map(m => m.character?.worldId);
+            const candidates = WORLD_STYLES.filter(w => !recentWorldIds.includes(w.id));
+            const pool = candidates.length > 0 ? candidates : WORLD_STYLES;
+            return pool[Math.floor(Math.random() * pool.length)];
+        }
+
+        function createEmojiPlaceholderSVG(emojiChar, worldId) {
+            const bgMap = {
+                yuruchara: '#FEF08A',
+                cartoon: '#FFEDD5',
+                claymation: '#FCE7F3',
+                doodle_comic: '#E0F2FE',
+                watercolor_fairy: '#ECFCCB',
+                pixel_rpg: '#D1FAE5',
+                ps_scifi: '#E2E8F0',
+                anime_mecha: '#FEE2E2'
+            };
+            const ringColor = bgMap[worldId] || '#F1F5F9';
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 220">
+                <circle cx="100" cy="105" r="70" fill="${ringColor}" opacity="0.88" stroke="#FFFFFF" stroke-width="6"/>
+                <text x="100" y="132" font-size="88" text-anchor="middle" dominant-baseline="middle">${emojiChar}</text>
+            </svg>`;
+            return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+        }
+
+        async function generateCharacterImageOnly(title, body, chosenWorld, fallbackEmoji = '✨') {
+            const apiKey = "";
+            const safeBody = body || '（本文なし・タイトルのみから自由に想像）';
+            const imageUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+            const imagePrompt = `Full body character design inspired by memo "${title}" (${safeBody}). Art Style: ${chosenWorld.artPrompt}`;
+
+            const imgRes = await fetchWithBackoff(imageUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: imagePrompt }] }],
+                    generationConfig: { responseModalities: ["IMAGE"] }
+                })
+            });
+
+            const imgData = await imgRes.json();
+            const inlinePart = imgData?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+            if (!inlinePart || !inlinePart.inlineData?.data) {
+                throw new Error('Image generation unavailable');
+            }
+            const mime = inlinePart.inlineData.mimeType || 'image/png';
+            const rawDataUrl = `data:${mime};base64,${inlinePart.inlineData.data}`;
+            return await removeWhiteBackground(rawDataUrl);
+        }
+
+        async function generateCharacterFromMemo(title, body) {
+            const apiKey = "";
+            const safeBody = body || '（本文なし・タイトルのみから自由に想像）';
+            let chosenWorld = inferWorldStyleFromContent(title, body);
+
+            let charProfile = {
+                name: title.slice(0, 10) + 'ちゃん',
+                catchphrase: `「${title}、バッチリ任せて！」`,
+                chatter: [`${title}っていいよね〜`, '今日もいい天気だ！', 'おっ、誰か来たぞ？'],
+                emoji: '🌟',
+                worldId: chosenWorld.id,
+                worldLabel: chosenWorld.label,
+                bgGradient: chosenWorld.bgGradient,
+                imageUrl: '',
+                isTempEmoji: false
+            };
+
+            let visualDesc = `a character directly representing "${title}" (${safeBody})`;
+
+            try {
+                // 1. テキストLLMでメモの内容（タイトル・本文）に最もふさわしい世界観・キャラ像・外見を決定
+                const textUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+                const availableStyleIds = WORLD_STYLES.map(w => `${w.id}（${w.label}）`).join('、 ');
+                const systemPrompt = `あなたはメモの内容を深く読み取り、そのメモのテーマや雰囲気に本当に合致するキャラクターをデザインする専門家です。
+ランダム性や奇抜さよりも、「メモの内容（タイトル・本文）との自然さ・納得感・テーマ適合性」を最優先してください。
+たとえば「ニュージーランド旅行」なら、大自然・トレッキング・羊・旅人など旅行や自然に合ったキャラにし、無関係な巨大ロボットやSFメカには絶対にしないでください。
+
+以下の候補の中から、メモの内容に最も合うworldIdを1つ選んでください：
+${availableStyleIds}
+
+必ず以下のJSON形式のみで出力してください：
+{
+  "worldId": "候補から選んだID（例: watercolor_fairy, yuruchara, cartoon, claymation, pixel_rpg, ps_scifi, doodle_comic, anime_mecha）",
+  "name": "メモの内容と世界観に合ったキャラクター名（12文字以内）",
+  "emoji": "メモの内容やキャラを象徴する絵文字1文字",
+  "catchphrase": "メモの内容に絡めた決め台詞（「」付き、25文字以内）",
+  "chatter": ["メモの内容にちなんだ独り言1（18文字以内）", "メモの内容にちなんだ独り言2（18文字以内）", "メモの内容にちなんだ独り言3（18文字以内）"],
+  "visualDescription": "English visual description of the character directly matching the memo topic and chosen art style, including relevant clothing, items, or nature motifs (no background scenery, no floor shadow, max 40 words)"
+}`;
+
+                const textRes = await fetchWithBackoff(textUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: `タイトル: ${title}\n本文: ${safeBody}` }] }],
+                        systemInstruction: { parts: [{ text: systemPrompt }] },
+                        generationConfig: { responseMimeType: "application/json" }
+                    })
+                });
+
+                const textData = await textRes.json();
+                const rawJson = textData?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (rawJson) {
+                    const parsed = JSON.parse(rawJson);
+                    if (parsed.worldId) {
+                        const matched = WORLD_STYLES.find(w => w.id === parsed.worldId);
+                        if (matched) {
+                            chosenWorld = matched;
+                            charProfile.worldId = matched.id;
+                            charProfile.worldLabel = matched.label;
+                            charProfile.bgGradient = matched.bgGradient;
+                        }
+                    }
+                    if (parsed.name) charProfile.name = parsed.name;
+                    if (parsed.emoji) charProfile.emoji = parsed.emoji;
+                    if (parsed.catchphrase) charProfile.catchphrase = parsed.catchphrase;
+                    if (Array.isArray(parsed.chatter) && parsed.chatter.length > 0) charProfile.chatter = parsed.chatter;
+                    if (parsed.visualDescription) visualDesc = parsed.visualDescription;
+                }
+
+                // 2. 画像生成LLM (gemini-3.1-flash-image) でメモ内容＆選択された世界観に沿った全身イラストを生成
+                const imageUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+                const imagePrompt = `Full body character design directly fitting the memo "${title}" (${safeBody}): ${visualDesc}. Art Style: ${chosenWorld.artPrompt}`;
+
+                const imgRes = await fetchWithBackoff(imageUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: imagePrompt }] }],
+                        generationConfig: { responseModalities: ["IMAGE"] }
+                    })
+                });
+
+                const imgData = await imgRes.json();
+                const inlinePart = imgData?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+                if (inlinePart && inlinePart.inlineData?.data) {
+                    const mime = inlinePart.inlineData.mimeType || 'image/png';
+                    const rawDataUrl = `data:${mime};base64,${inlinePart.inlineData.data}`;
+                    // 白背景を自動透過処理してキャラクターの輪郭だけを切り抜く
+                    charProfile.imageUrl = await removeWhiteBackground(rawDataUrl);
+                    charProfile.isTempEmoji = false;
+                } else {
+                    // クレジット不足や画像枠上限等で画像が返らない場合は仮の絵文字キャラを生成
+                    charProfile.imageUrl = createEmojiPlaceholderSVG(charProfile.emoji, chosenWorld.id);
+                    charProfile.isTempEmoji = true;
+                }
+
+            } catch (err) {
+                // クレジット不足・通信エラー時は仮の絵文字キャラとして生成し、後から再生成できるようにする
+                charProfile.imageUrl = createEmojiPlaceholderSVG(charProfile.emoji, chosenWorld.id);
+                charProfile.isTempEmoji = true;
+            }
+
+            return charProfile;
+        }
+
+        // 高精度背景切り抜き：フラッドフィル＋エッジの白フリンジ除去（カラーデコンタミネーション）
+        function removeWhiteBackground(dataUrl) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        // 輪郭の滑らかさを保つため最大480pxで処理
+                        const maxDim = 480;
+                        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+                        const w = Math.round(img.width * scale);
+                        const h = Math.round(img.height * scale);
+
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+
+                        const imgData = ctx.getImageData(0, 0, w, h);
+                        const data = imgData.data;
+
+                        // 四隅と外周の中央から背景色をサンプリング
+                        const samplePoints = [
+                            0,
+                            (w - 1) * 4,
+                            ((h - 1) * w) * 4,
+                            ((h - 1) * w + (w - 1)) * 4,
+                            Math.floor(w / 2) * 4
+                        ];
+                        let bgR = 255, bgG = 255, bgB = 255;
+                        for (const idx of samplePoints) {
+                            if (data[idx] > 200 && data[idx + 1] > 200 && data[idx + 2] > 200) {
+                                bgR = data[idx];
+                                bgG = data[idx + 1];
+                                bgB = data[idx + 2];
+                                break;
+                            }
+                        }
+
+                        // 1. 外周からの8近傍フラッドフィルで背景領域を特定（キャラ内部の白目を保護）
+                        const visited = new Uint8Array(w * h);
+                        const queue = new Int32Array(w * h);
+                        let head = 0, tail = 0;
+
+                        const isBgColor = (idx) => {
+                            const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+                            const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+                            const minChan = Math.min(r, g, b);
+                            return dist < 68 && minChan > 185;
+                        };
+
+                        const pushIfBg = (x, y) => {
+                            const pos = y * w + x;
+                            if (!visited[pos] && isBgColor(pos * 4)) {
+                                visited[pos] = 1;
+                                queue[tail++] = pos;
+                            }
+                        };
+
+                        for (let x = 0; x < w; x++) {
+                            pushIfBg(x, 0);
+                            pushIfBg(x, h - 1);
+                        }
+                        for (let y = 0; y < h; y++) {
+                            pushIfBg(0, y);
+                            pushIfBg(w - 1, y);
+                        }
+
+                        while (head < tail) {
+                            const pos = queue[head++];
+                            const x = pos % w;
+                            const y = (pos - x) / w;
+                            data[pos * 4 + 3] = 0;
+
+                            if (x > 0) pushIfBg(x - 1, y);
+                            if (x < w - 1) pushIfBg(x + 1, y);
+                            if (y > 0) pushIfBg(x, y - 1);
+                            if (y < h - 1) pushIfBg(x, y + 1);
+                            if (x > 0 && y > 0) pushIfBg(x - 1, y - 1);
+                            if (x < w - 1 && y > 0) pushIfBg(x + 1, y - 1);
+                            if (x > 0 && y < h - 1) pushIfBg(x - 1, y + 1);
+                            if (x < w - 1 && y < h - 1) pushIfBg(x + 1, y + 1);
+                        }
+
+                        // 2. 輪郭から2px幅の境界エッジを検出してアンチエイリアス＆白フリンジ除去
+                        const distMap = new Uint8Array(w * h);
+                        distMap.fill(255);
+                        for (let i = 0; i < w * h; i++) {
+                            if (visited[i]) distMap[i] = 0;
+                        }
+
+                        for (let pass = 1; pass <= 2; pass++) {
+                            for (let y = 1; y < h - 1; y++) {
+                                for (let x = 1; x < w - 1; x++) {
+                                    const pos = y * w + x;
+                                    if (distMap[pos] === 255) {
+                                        if (
+                                            distMap[pos - 1] === pass - 1 ||
+                                            distMap[pos + 1] === pass - 1 ||
+                                            distMap[pos - w] === pass - 1 ||
+                                            distMap[pos + w] === pass - 1
+                                        ) {
+                                            distMap[pos] = pass;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        for (let i = 0; i < w * h; i++) {
+                            const d = distMap[i];
+                            if (d === 1 || d === 2) {
+                                const idx = i * 4;
+                                const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+                                const distToBg = Math.hypot(r - bgR, g - bgG, b - bgB);
+                                const maxDist = d === 1 ? 150 : 95;
+
+                                if (distToBg < maxDist) {
+                                    // 背景色との混合率から本来のアルファとRGBを逆算（白フチ消し）
+                                    const alphaRatio = Math.max(0, Math.min(1, distToBg / maxDist));
+                                    const finalAlpha = d === 1 ? alphaRatio * 0.85 : 0.4 + alphaRatio * 0.6;
+                                    data[idx + 3] = Math.round(finalAlpha * 255);
+
+                                    if (finalAlpha > 0.12) {
+                                        data[idx] = Math.max(0, Math.min(255, Math.round((r - bgR * (1 - finalAlpha)) / finalAlpha)));
+                                        data[idx + 1] = Math.max(0, Math.min(255, Math.round((g - bgG * (1 - finalAlpha)) / finalAlpha)));
+                                        data[idx + 2] = Math.max(0, Math.min(255, Math.round((b - bgB * (1 - finalAlpha)) / finalAlpha)));
+                                    }
+                                }
+                            }
+                        }
+
+                        ctx.putImageData(imgData, 0, 0);
+                        resolve(canvas.toDataURL('image/png'));
+                    } catch (e) {
+                        resolve(dataUrl);
+                    }
+                };
+                img.onerror = () => resolve(dataUrl);
+                img.src = dataUrl;
+            });
+        }
+
+        async function fetchWithBackoff(url, options, retries = 3, delay = 1000) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const res = await fetch(url, options);
+                    if (res.ok) return res;
+                } catch (e) {
+                    if (i === retries - 1) throw e;
+                }
+                await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
+            }
+            throw new Error('API request failed');
+        }
+
+        // フォールバック＆サンプル用：世界観ごとに完全に造形が異なる全身透過SVGキャラ
+        function createFallbackAvatarSVG(name, worldId) {
+            let svg = '';
+            if (worldId === 'yuruchara' || worldId === 'doodle_comic') {
+                // ご当地ゆるキャラ・手描き落書き風（二頭身もちもち体型）
+                svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 240">
+                    <ellipse cx="75" cy="212" rx="16" ry="10" fill="#F59E0B" stroke="#451A03" stroke-width="4"/>
+                    <ellipse cx="125" cy="212" rx="16" ry="10" fill="#F59E0B" stroke="#451A03" stroke-width="4"/>
+                    <ellipse cx="42" cy="145" rx="16" ry="11" transform="rotate(-25 42 145)" fill="#FEF08A" stroke="#451A03" stroke-width="4"/>
+                    <ellipse cx="158" cy="145" rx="16" ry="11" transform="rotate(25 158 145)" fill="#FEF08A" stroke="#451A03" stroke-width="4"/>
+                    <path d="M45 140 C45 60, 155 60, 155 140 C155 195, 135 208, 100 208 C65 208, 45 195, 45 140 Z" fill="#FEF08A" stroke="#451A03" stroke-width="5"/>
+                    <path d="M85 68 Q100 40 115 68 Z" fill="#4ADE80" stroke="#451A03" stroke-width="4"/>
+                    <circle cx="80" cy="122" r="6" fill="#451A03"/>
+                    <circle cx="120" cy="122" r="6" fill="#451A03"/>
+                    <ellipse cx="66" cy="134" rx="10" ry="6" fill="#FDA4AF" opacity="0.8"/>
+                    <ellipse cx="134" cy="134" rx="10" ry="6" fill="#FDA4AF" opacity="0.8"/>
+                    <path d="M90 136 Q100 146 110 136" stroke="#451A03" stroke-width="4" fill="none" stroke-linecap="round"/>
+                </svg>`;
+            } else if (worldId === 'cartoon') {
+                // 90sカートゥーン調（ゴムホース手足・パイカット目・白手袋）
+                svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 240">
+                    <path d="M70 165 L65 210 M130 165 L135 210" stroke="#111" stroke-width="8" stroke-linecap="round"/>
+                    <ellipse cx="58" cy="215" rx="18" ry="10" fill="#FFCA3A" stroke="#111" stroke-width="5"/>
+                    <ellipse cx="142" cy="215" rx="18" ry="10" fill="#FFCA3A" stroke="#111" stroke-width="5"/>
+                    <path d="M55 120 Q25 135 32 160" stroke="#111" stroke-width="7" fill="none" stroke-linecap="round"/>
+                    <path d="M145 120 Q175 135 168 160" stroke="#111" stroke-width="7" fill="none" stroke-linecap="round"/>
+                    <circle cx="32" cy="162" r="12" fill="#FFF" stroke="#111" stroke-width="4"/>
+                    <circle cx="168" cy="162" r="12" fill="#FFF" stroke="#111" stroke-width="4"/>
+                    <ellipse cx="100" cy="115" rx="52" ry="58" fill="#FF595E" stroke="#111" stroke-width="6"/>
+                    <ellipse cx="83" cy="95" rx="12" ry="18" fill="#FFF" stroke="#111" stroke-width="4"/>
+                    <ellipse cx="117" cy="95" rx="12" ry="18" fill="#FFF" stroke="#111" stroke-width="4"/>
+                    <path d="M85 95 A5 8 0 1 1 84 94 Z" fill="#111"/>
+                    <path d="M115 95 A5 8 0 1 1 114 94 Z" fill="#111"/>
+                    <path d="M75 130 Q100 158 125 130 Z" fill="#111"/>
+                    <path d="M88 142 Q100 152 112 142 Z" fill="#FF99C8"/>
+                </svg>`;
+            } else if (worldId === 'ps_scifi') {
+                // PS5リアルSF路線（サイバー装甲・発光バイザー・スリム体型）
+                svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 240">
+                    <defs>
+                        <linearGradient id="armor" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stop-color="#475569"/>
+                            <stop offset="50%" stop-color="#1E293B"/>
+                            <stop offset="100%" stop-color="#0F172A"/>
+                        </linearGradient>
+                        <linearGradient id="visor" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stop-color="#06B6D4"/>
+                            <stop offset="50%" stop-color="#67E8F9"/>
+                            <stop offset="100%" stop-color="#0284C7"/>
+                        </linearGradient>
+                    </defs>
+                    <polygon points="75,150 65,225 85,225 95,160" fill="url(#armor)" stroke="#38BDF8" stroke-width="1.5"/>
+                    <polygon points="125,150 135,225 115,225 105,160" fill="url(#armor)" stroke="#38BDF8" stroke-width="1.5"/>
+                    <polygon points="62,82 138,82 125,155 75,155" fill="url(#armor)" stroke="#64748B" stroke-width="2"/>
+                    <polygon points="48,86 64,82 56,145 42,140" fill="#334155" stroke="#38BDF8" stroke-width="1.5"/>
+                    <polygon points="152,86 136,82 144,145 158,140" fill="#334155" stroke="#38BDF8" stroke-width="1.5"/>
+                    <polygon points="100,98 112,112 100,126 88,112" fill="#22D3EE"/>
+                    <polygon points="76,30 124,30 130,68 100,80 70,68" fill="url(#armor)" stroke="#94A3B8" stroke-width="2"/>
+                    <polygon points="74,46 126,46 120,60 80,60" fill="url(#visor)"/>
+                </svg>`;
+            } else if (worldId === 'pixel_rpg') {
+                // 16bitドット絵RPG勇者
+                svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 20" shape-rendering="crispEdges">
+                    <rect x="5" y="1" width="6" height="2" fill="#FACC15"/>
+                    <rect x="4" y="3" width="8" height="2" fill="#92400E"/>
+                    <rect x="5" y="5" width="6" height="4" fill="#FDE68A"/>
+                    <rect x="6" y="6" width="1" height="2" fill="#1E293B"/>
+                    <rect x="9" y="6" width="1" height="2" fill="#1E293B"/>
+                    <rect x="3" y="9" width="10" height="6" fill="#2563EB"/>
+                    <rect x="6" y="9" width="4" height="6" fill="#E2E8F0"/>
+                    <rect x="2" y="10" width="1" height="4" fill="#FDE68A"/>
+                    <rect x="13" y="6" width="1" height="8" fill="#CBD5E1"/>
+                    <rect x="12" y="11" width="3" height="1" fill="#F59E0B"/>
+                    <rect x="5" y="15" width="2" height="4" fill="#475569"/>
+                    <rect x="9" y="15" width="2" height="4" fill="#475569"/>
+                </svg>`;
+            } else if (worldId === 'claymation') {
+                // クレイアニメ風（丸み・パステル・立体ハイライト）
+                svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 240">
+                    <ellipse cx="78" cy="205" rx="18" ry="14" fill="#F472B6"/>
+                    <ellipse cx="122" cy="205" rx="18" ry="14" fill="#F472B6"/>
+                    <rect x="58" y="60" width="84" height="140" rx="42" fill="#F9A8D4"/>
+                    <ellipse cx="82" cy="85" rx="12" ry="20" fill="#FCE7F3" opacity="0.6"/>
+                    <circle cx="82" cy="105" r="9" fill="#1E293B"/>
+                    <circle cx="118" cy="105" r="9" fill="#1E293B"/>
+                    <circle cx="79" cy="102" r="3" fill="#FFF"/>
+                    <circle cx="115" cy="102" r="3" fill="#FFF"/>
+                    <ellipse cx="100" cy="122" rx="10" ry="7" fill="#FB7185"/>
+                    <path d="M88 138 Q100 148 112 138" stroke="#831843" stroke-width="5" fill="none" stroke-linecap="round"/>
+                </svg>`;
+            } else if (worldId === 'anime_mecha') {
+                // 熱血スーパーロボット
+                svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 240">
+                    <polygon points="65,155 50,225 82,225 90,155" fill="#1D4ED8" stroke="#0F172A" stroke-width="4"/>
+                    <polygon points="135,155 150,225 118,225 110,155" fill="#1D4ED8" stroke="#0F172A" stroke-width="4"/>
+                    <polygon points="55,80 145,80 130,155 70,155" fill="#DC2626" stroke="#0F172A" stroke-width="4"/>
+                    <polygon points="65,92 135,92 100,120" fill="#FACC15" stroke="#0F172A" stroke-width="3"/>
+                    <rect x="35" y="82" width="22" height="65" rx="4" fill="#E2E8F0" stroke="#0F172A" stroke-width="4"/>
+                    <rect x="143" y="82" width="22" height="65" rx="4" fill="#E2E8F0" stroke="#0F172A" stroke-width="4"/>
+                    <rect x="74" y="34" width="52" height="44" rx="6" fill="#E2E8F0" stroke="#0F172A" stroke-width="4"/>
+                    <polygon points="100,45 55,15 65,48 100,54 135,48 145,15" fill="#FACC15" stroke="#0F172A" stroke-width="3"/>
+                    <polygon points="78,56 96,60 80,66" fill="#22C55E"/>
+                    <polygon points="122,56 104,60 120,66" fill="#22C55E"/>
+                </svg>`;
+            } else {
+                // 絵本水彩ファンタジー
+                svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 240">
+                    <path d="M100 35 L145 195 L55 195 Z" fill="#4D7C0F" opacity="0.85"/>
+                    <circle cx="100" cy="85" r="32" fill="#FEF3C7"/>
+                    <path d="M68 78 Q100 25 132 78 Z" fill="#B45309"/>
+                    <circle cx="90" cy="85" r="4" fill="#451A03"/>
+                    <circle cx="110" cy="85" r="4" fill="#451A03"/>
+                    <path d="M93 96 Q100 103 107 96" stroke="#78350F" stroke-width="3" fill="none" stroke-linecap="round"/>
+                    <rect x="82" y="195" width="8" height="25" rx="4" fill="#78350F"/>
+                    <rect x="110" y="195" width="8" height="25" rx="4" fill="#78350F"/>
+                </svg>`;
+            }
+            return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+        }
+
+        // =========================================================================
+        // ホーム画面：キャラクターの自律歩行・会話シミュレーション
+        // =========================================================================
+        function syncEntitiesWithMemos() {
+            const stage = document.getElementById('character-stage');
+            const emptyHint = document.getElementById('empty-home-hint');
+
+            // 選択された月のメモだけを抽出
+            const monthMemos = memos.filter(m => getMemoMonthKey(m) === selectedMonthKey);
+
+            if (monthMemos.length === 0) {
+                stage.innerHTML = '';
+                activeEntities = [];
+                const [y, m] = selectedMonthKey.split('-');
+                document.getElementById('empty-home-title').textContent = `${y}年${parseInt(m, 10)}月の住人はまだいません`;
+                emptyHint.classList.remove('hidden');
+                return;
+            }
+            emptyHint.classList.add('hidden');
+
+            // 選択月以外のメモ、または削除されたメモのエンティティを除去
+            activeEntities = activeEntities.filter(ent => {
+                const exists = monthMemos.some(m => m.id === ent.id);
+                if (!exists && ent.el) ent.el.remove();
+                return exists;
+            });
+
+            // 新規メモのエンティティを追加
+            monthMemos.forEach(memo => {
+                if (!activeEntities.some(ent => ent.id === memo.id)) {
+                    // 吹き出し（しっぽ付き＋話者バッジで誰が喋っているか明確化）
+                    const bubble = document.createElement('div');
+                    bubble.className = 'speech-bubble hidden mb-2.5 px-3.5 py-2 rounded-2xl bg-white text-slate-800 text-xs sm:text-sm font-bold shadow-[0_8px_20px_rgba(0,0,0,0.22)] border-2 border-indigo-500 text-center max-w-[220px] leading-snug z-30';
+
+                    const bubbleSpeaker = document.createElement('div');
+                    bubbleSpeaker.className = 'text-[10px] font-black text-indigo-600 mb-0.5 truncate';
+                    bubbleSpeaker.textContent = `💬 ${memo.character.name}`;
+
+                    const bubbleText = document.createElement('div');
+
+                    bubble.appendChild(bubbleSpeaker);
+                    bubble.appendChild(bubbleText);
+
+                    // 透過切り抜きされたキャラクター本体
+                    const spriteWrap = document.createElement('div');
+                    spriteWrap.className = 'relative w-44 h-52 sm:w-52 sm:h-60 flex items-end justify-center group-hover:scale-105 transition-transform';
+
+                    const img = document.createElement('img');
+                    img.src = memo.character.imageUrl;
+                    img.alt = memo.character.name;
+                    img.className = `w-full h-full object-contain object-bottom char-cutout ${memo.character.worldId === 'pixel_rpg' ? 'pixel-art-render' : ''}`;
+                    spriteWrap.appendChild(img);
+
+                    // 足元の綺麗な楕円形の影
+                    const shadow = document.createElement('div');
+                    shadow.className = 'char-oval-shadow';
+
+                    // 名前プレート
+                    const nameTag = document.createElement('div');
+                    nameTag.className = 'mt-1.5 px-3 py-1 rounded-full bg-slate-900/80 text-white text-xs font-bold backdrop-blur-sm truncate max-w-[160px] shadow transition-colors';
+                    nameTag.textContent = memo.character.name;
+
+                    const el = document.createElement('div');
+                    el.className = 'absolute flex flex-col items-center cursor-pointer pointer-events-auto select-none';
+                    el.onclick = () => openDetailModal(memo.id);
+
+                    const sizeMultiplier = 1.0 + Math.random() * 0.35;
+
+                    el.appendChild(bubble);
+                    el.appendChild(spriteWrap);
+                    el.appendChild(shadow);
+                    el.appendChild(nameTag);
+                    stage.appendChild(el);
+
+                    const startX = 14 + Math.random() * 72;
+                    const startY = 52 + Math.random() * 36;
+
+                    activeEntities.push({
+                        id: memo.id,
+                        memo: memo,
+                        el: el,
+                        bubble: bubble,
+                        bubbleText: bubbleText,
+                        nameTag: nameTag,
+                        spriteWrap: spriteWrap,
+                        img: img,
+                        sizeMultiplier: sizeMultiplier,
+                        x: startX,
+                        y: startY,
+                        targetX: 12 + Math.random() * 76,
+                        targetY: 50 + Math.random() * 38,
+                        state: 'walk', // 最初から歩き始める
+                        stateTimer: 120 + Math.random() * 120,
+                        talkTimer: 0,
+                        facing: 1
+                    });
+
+                    spriteWrap.classList.add('char-walking');
+                }
+            });
+        }
+
+        function startSimulationLoop() {
+            function step() {
+                if (currentView === 'home' && activeEntities.length > 0) {
+                    updateEntities();
+                }
+                animationFrameId = requestAnimationFrame(step);
+            }
+            animationFrameId = requestAnimationFrame(step);
+        }
+
+        function updateEntities() {
+            for (let i = 0; i < activeEntities.length; i++) {
+                const ent = activeEntities[i];
+                ent.stateTimer--;
+
+                // 吹き出しのカウントダウン
+                if (ent.talkTimer > 0) {
+                    ent.talkTimer--;
+                    if (ent.talkTimer === 0) {
+                        ent.bubble.classList.add('hidden');
+                        ent.img.classList.remove('char-talking-glow');
+                        ent.nameTag.classList.remove('bg-indigo-600', 'ring-2', 'ring-white');
+                        ent.nameTag.classList.add('bg-slate-900/80');
+                    }
+                }
+
+                // 状態遷移
+                if (ent.stateTimer <= 0) {
+                    const rand = Math.random();
+                    if (rand < 0.55) {
+                        // 散歩開始（広げた地面エリア全体を自由に移動）
+                        ent.state = 'walk';
+                        ent.targetX = 10 + Math.random() * 80;
+                        ent.targetY = 50 + Math.random() * 39;
+                        ent.stateTimer = 140 + Math.random() * 140;
+                        ent.spriteWrap.classList.add('char-walking');
+                    } else if (rand < 0.78) {
+                        // 立ち止まって休憩
+                        ent.state = 'idle';
+                        ent.stateTimer = 70 + Math.random() * 90;
+                        ent.spriteWrap.classList.remove('char-walking');
+                    } else {
+                        // 独り言をつぶやく
+                        ent.state = 'idle';
+                        ent.stateTimer = 110;
+                        ent.spriteWrap.classList.remove('char-walking');
+                        triggerSpeech(ent);
+                    }
+                }
+
+                // 移動処理
+                if (ent.state === 'walk') {
+                    const dx = ent.targetX - ent.x;
+                    const dy = ent.targetY - ent.y;
+                    const dist = Math.hypot(dx, dy);
+
+                    if (dist < 1) {
+                        ent.state = 'idle';
+                        ent.spriteWrap.classList.remove('char-walking');
+                    } else {
+                        const speed = 0.09;
+                        ent.x += (dx / dist) * speed;
+                        ent.y += (dy / dist) * (speed * 0.6);
+                        ent.facing = dx >= 0 ? 1 : -1;
+                    }
+                }
+
+                // 近くのキャラクターとの会話判定
+                if (ent.talkTimer === 0 && Math.random() < 0.01) {
+                    for (let j = 0; j < activeEntities.length; j++) {
+                        if (i === j) continue;
+                        const other = activeEntities[j];
+                        const d = Math.hypot(ent.x - other.x, ent.y - other.y);
+                        if (d < 22 && other.talkTimer === 0) {
+                            triggerConversation(ent, other);
+                            break;
+                        }
+                    }
+                }
+
+                // DOM位置・奥行（Y座標に応じたz-indexとスケール）およびキャラごとの体格差を画面に反映
+                const depthScale = 0.82 + ((ent.y - 48) / 42) * 0.30;
+                const finalScale = depthScale * ent.sizeMultiplier;
+                ent.el.style.left = `${ent.x}%`;
+                ent.el.style.top = `${ent.y}%`;
+                // 喋っているキャラは手前に表示して吹き出しが隠れないようにする
+                ent.el.style.zIndex = ent.talkTimer > 0 ? 950 : Math.floor(ent.y * 10);
+                ent.el.style.transform = `translate(-50%, -100%) scale(${finalScale})`;
+                ent.img.style.transform = `scaleX(${ent.facing})`;
+            }
+        }
+
+        function triggerSpeech(ent, customText = null, durationFrames = 260) {
+            const lines = (ent.memo.character.chatter && ent.memo.character.chatter.length > 0)
+                ? ent.memo.character.chatter
+                : [ent.memo.character.catchphrase];
+            const text = customText || lines[Math.floor(Math.random() * lines.length)] || 'こんにちは！';
+            ent.bubbleText.textContent = text;
+            ent.bubble.classList.remove('hidden');
+            ent.img.classList.add('char-talking-glow');
+            ent.nameTag.classList.remove('bg-slate-900/80');
+            ent.nameTag.classList.add('bg-indigo-600', 'ring-2', 'ring-white');
+            ent.talkTimer = durationFrames;
+        }
+
+        function triggerConversation(entA, entB) {
+            entA.state = 'idle';
+            entB.state = 'idle';
+            entA.spriteWrap.classList.remove('char-walking');
+            entB.spriteWrap.classList.remove('char-walking');
+
+            triggerSpeech(entA, `おっ、${entB.memo.character.name}！`, 220);
+            setTimeout(() => {
+                if (entB && entB.bubble) {
+                    triggerSpeech(entB, entB.memo.character.catchphrase, 240);
+                }
+            }, 1200);
+        }
+
+        // =========================================================================
+        // メモ一覧画面（○でキャラの顔 + メモタイトル）の描画
+        // =========================================================================
+        function renderMemoList() {
+            const container = document.getElementById('memo-list-container');
+            const emptyHint = document.getElementById('empty-list-hint');
+            const badge = document.getElementById('memo-count-badge');
+
+            badge.textContent = memos.length;
+            container.innerHTML = '';
+
+            if (memos.length === 0) {
+                emptyHint.classList.remove('hidden');
+                return;
+            }
+            emptyHint.classList.add('hidden');
+
+            memos.forEach(memo => {
+                const card = document.createElement('div');
+                card.onclick = () => openDetailModal(memo.id);
+                card.className = 'bg-white hover:bg-indigo-50/40 p-4 rounded-3xl shadow-sm hover:shadow-md border border-slate-200/80 flex items-center gap-4 cursor-pointer transition-all active:scale-[0.98]';
+
+                // ○（丸枠）でキャラの顔を表示
+                const avatarCircle = document.createElement('div');
+                avatarCircle.className = `w-16 h-16 rounded-full shrink-0 bg-gradient-to-br ${memo.character.bgGradient} p-0.5 shadow-inner overflow-hidden`;
+
+                const innerCircle = document.createElement('div');
+                innerCircle.className = 'w-full h-full rounded-full bg-white/95 overflow-hidden flex items-center justify-center';
+
+                const img = document.createElement('img');
+                img.src = memo.character.imageUrl;
+                img.alt = memo.character.name;
+                // 顔のアップが映えるように拡大＆上部寄せ
+                img.className = `w-full h-full object-cover object-top scale-150 translate-y-2 ${memo.character.worldId === 'pixel_rpg' ? 'pixel-art-render' : ''}`;
+
+                innerCircle.appendChild(img);
+                avatarCircle.appendChild(innerCircle);
+
+                // タイトルとメタ情報
+                const info = document.createElement('div');
+                info.className = 'flex-1 min-w-0';
+
+                const charName = document.createElement('div');
+                charName.className = 'text-[11px] font-bold text-indigo-600 truncate mb-0.5 flex items-center gap-1.5';
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'truncate';
+                nameSpan.textContent = memo.character.name;
+                charName.appendChild(nameSpan);
+
+                if (memo.character.isTempEmoji) {
+                    const tempTag = document.createElement('span');
+                    tempTag.className = 'shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-amber-100 text-amber-800 border border-amber-300';
+                    tempTag.textContent = '仮絵文字';
+                    charName.appendChild(tempTag);
+                }
+
+                const titleEl = document.createElement('h3');
+                titleEl.className = 'text-base font-black text-slate-800 truncate';
+                titleEl.textContent = memo.title;
+
+                const previewEl = document.createElement('p');
+                previewEl.className = 'text-xs text-slate-400 truncate mt-0.5';
+                previewEl.textContent = memo.body || '（タイトルのみのメモ）';
+
+                info.appendChild(charName);
+                info.appendChild(titleEl);
+                info.appendChild(previewEl);
+
+                // クレジット補充後に一覧から直接画像を生成し直せるボタン
+                const regenMiniBtn = document.createElement('button');
+                regenMiniBtn.type = 'button';
+                regenMiniBtn.title = '画像を生成し直す';
+                regenMiniBtn.className = memo.character.isTempEmoji
+                    ? 'px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-black shadow-sm flex items-center gap-1 shrink-0 transition cursor-pointer'
+                    : 'w-8 h-8 rounded-xl bg-slate-100 hover:bg-indigo-100 text-slate-500 hover:text-indigo-600 flex items-center justify-center shrink-0 transition cursor-pointer';
+                regenMiniBtn.innerHTML = memo.character.isTempEmoji
+                    ? '<i class="fa-solid fa-rotate"></i><span>再生成</span>'
+                    : '<i class="fa-solid fa-rotate text-xs"></i>';
+                regenMiniBtn.onclick = (ev) => {
+                    ev.stopPropagation();
+                    regenerateCharacterImage(memo.id);
+                };
+
+                card.appendChild(avatarCircle);
+                card.appendChild(info);
+                card.appendChild(regenMiniBtn);
+                container.appendChild(card);
+            });
+        }
+
+        function renderAll() {
+            syncEntitiesWithMemos();
+            renderMemoList();
+        }
+
+        // =========================================================================
+        // UI操作・モーダル制御・CRUD
+        // =========================================================================
+        function switchView(view) {
+            currentView = view;
+            const homeEl = document.getElementById('view-home');
+            const listEl = document.getElementById('view-list');
+            const tabHome = document.getElementById('tab-home');
+            const tabList = document.getElementById('tab-list');
+            const monthBar = document.getElementById('month-selector-bar');
+
+            if (view === 'home') {
+                homeEl.classList.remove('hidden');
+                listEl.classList.add('hidden');
+                monthBar.classList.remove('hidden');
+                tabHome.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition bg-indigo-600 text-white shadow';
+                tabList.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition text-slate-600 hover:bg-slate-100';
+            } else {
+                homeEl.classList.add('hidden');
+                listEl.classList.remove('hidden');
+                monthBar.classList.add('hidden');
+                tabList.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition bg-indigo-600 text-white shadow';
+                tabHome.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition text-slate-600 hover:bg-slate-100';
+            }
+        }
+
+        function openCreateModal() {
+            document.getElementById('memo-title-input').value = '';
+            document.getElementById('memo-body-input').value = '';
+            document.getElementById('modal-create').classList.remove('hidden');
+            setTimeout(() => document.getElementById('memo-title-input').focus(), 50);
+        }
+
+        function closeCreateModal() {
+            document.getElementById('modal-create').classList.add('hidden');
+        }
+
+        async function handleCreateMemo(e) {
+            e.preventDefault();
+            const title = document.getElementById('memo-title-input').value.trim();
+            const body = document.getElementById('memo-body-input').value.trim();
+            if (!title) return;
+
+            closeCreateModal();
+            const loading = document.getElementById('loading-overlay');
+            loading.classList.remove('hidden');
+
+            try {
+                const character = await generateCharacterFromMemo(title, body);
+                const nowMonthKey = getCurrentJSTMonthKey();
+                const newMemo = {
+                    id: 'memo_' + Date.now(),
+                    title,
+                    body,
+                    monthKey: nowMonthKey,
+                    createdAt: new Date().toLocaleDateString('ja-JP'),
+                    character
+                };
+
+                memos.unshift(newMemo);
+                saveMemos();
+
+                // 作成された月の広場に自動切替して新キャラの登場を見せる
+                selectedMonthKey = nowMonthKey;
+                applySeasonTheme();
+                updateJSTClock();
+                renderAll();
+
+                switchView('home');
+                const spawned = activeEntities.find(ent => ent.id === newMemo.id);
+                if (spawned) {
+                    spawned.x = 45 + Math.random() * 10;
+                    spawned.y = 76;
+                    spawned.state = 'idle';
+                    spawned.stateTimer = 180;
+                    spawned.spriteWrap.classList.remove('char-walking');
+                    const greeting = character.catchphrase || (character.chatter && character.chatter[0]) || `${character.name}、参上！`;
+                    triggerSpeech(spawned, greeting, 360);
+                }
+                if (character.isTempEmoji) {
+                    showToast(`仮の絵文字キャラ「${character.name}」が誕生！一覧から画像再生成できます`);
+                } else {
+                    showToast(`「${character.name}」が広場にやってきました！`);
+                }
+            } finally {
+                loading.classList.add('hidden');
+            }
+        }
+
+        async function regenerateCharacterImage(memoId) {
+            const memo = memos.find(m => m.id === memoId);
+            if (!memo) return;
+
+            const world = WORLD_STYLES.find(w => w.id === memo.character.worldId) || WORLD_STYLES[0];
+            const fallbackEmoji = memo.character.emoji || '✨';
+
+            const loading = document.getElementById('loading-overlay');
+            const titleEl = document.getElementById('loading-title');
+            const subEl = document.getElementById('loading-sub');
+            titleEl.textContent = `${memo.character.name} の画像を生成中...`;
+            subEl.textContent = `${world.label}のイラストを描画しています`;
+            loading.classList.remove('hidden');
+
+            try {
+                const newImgUrl = await generateCharacterImageOnly(memo.title, memo.body, world, fallbackEmoji);
+                memo.character.imageUrl = newImgUrl;
+                memo.character.isTempEmoji = false;
+                saveMemos();
+
+                // 該当キャラのエンティティを差し替えて広場でも即座に反映
+                const existingEnt = activeEntities.find(ent => ent.id === memo.id);
+                if (existingEnt && existingEnt.el) {
+                    existingEnt.el.remove();
+                    activeEntities = activeEntities.filter(ent => ent.id !== memo.id);
+                }
+                renderAll();
+
+                if (!document.getElementById('modal-detail').classList.contains('hidden')) {
+                    openDetailModal(memo.id);
+                }
+                showToast(`「${memo.character.name}」の画像を生成しました！`);
+            } catch (err) {
+                showToast('まだ画像生成できませんでした（クレジット残高をご確認ください）');
+            } finally {
+                titleEl.textContent = '次元ゲートを開放中...';
+                subEl.textContent = 'メモの言葉からキャラクターの魂と世界観を構築しています';
+                loading.classList.add('hidden');
+            }
+        }
+
+        function openDetailModal(memoId) {
+            const memo = memos.find(m => m.id === memoId);
+            if (!memo) return;
+
+            const headerBg = document.getElementById('detail-header-bg');
+            headerBg.className = `relative p-6 pb-8 bg-gradient-to-br ${memo.character.bgGradient} text-white flex flex-col items-center text-center`;
+
+            document.getElementById('detail-world-badge').textContent = memo.character.worldLabel;
+            document.getElementById('detail-char-img').src = memo.character.imageUrl;
+            document.getElementById('detail-char-name').textContent = memo.character.name;
+            document.getElementById('detail-char-catchphrase').textContent = memo.character.catchphrase;
+            document.getElementById('detail-date').textContent = memo.createdAt;
+            document.getElementById('detail-memo-title').textContent = memo.title;
+            document.getElementById('detail-memo-body').textContent = memo.body || '（本文なしのシンプルメモ）';
+
+            const tempBadge = document.getElementById('detail-temp-badge');
+            if (memo.character.isTempEmoji) {
+                tempBadge.classList.remove('hidden');
+            } else {
+                tempBadge.classList.add('hidden');
+            }
+
+            const regenBtn = document.getElementById('detail-regenerate-btn');
+            regenBtn.onclick = () => regenerateCharacterImage(memo.id);
+
+            const delBtn = document.getElementById('detail-delete-btn');
+            delBtn.onclick = () => {
+                memos = memos.filter(m => m.id !== memoId);
+                saveMemos();
+                renderAll();
+                closeDetailModal();
+                showToast('メモと住人を削除しました');
+            };
+
+            document.getElementById('modal-detail').classList.remove('hidden');
+        }
+
+        function closeDetailModal() {
+            document.getElementById('modal-detail').classList.add('hidden');
+        }
+
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            const text = document.getElementById('toast-msg');
+            text.textContent = msg;
+            box.style.opacity = '1';
+            setTimeout(() => {
+                box.style.opacity = '0';
+            }, 3000);
+        }
+
+        // =========================================================================
+        // ローカルストレージ保存 & 初期サンプル
+        // =========================================================================
+        function saveMemos() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(memos));
+            } catch (e) {
+                // 容量制限等の場合はメモリ上のみ保持
+            }
+        }
+
+        function loadMemos() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) memos = JSON.parse(raw);
+            } catch (e) {
+                memos = [];
+            }
+        }
+
+        function seedInitialSamples() {
+            // 初回起動時から「カートゥーン×リアルSF」のスマブラ的な混在感を体験できるサンプル2体
+            const currentMonth = getCurrentJSTMonthKey();
+            memos = [
+                {
+                    id: 'sample_1',
+                    title: '週末の買い物リスト',
+                    body: '牛乳、卵、食パン、あとおやつにチーズケーキを買うこと！',
+                    monthKey: currentMonth,
+                    createdAt: '2026/11/27',
+                    character: {
+                        name: 'チーズ・カートゥーン',
+                        catchphrase: '「おやつの時間は絶対厳守だぜ！」',
+                        chatter: ['牛乳と卵を忘れずに！', 'チーズケーキ楽しみ〜♪', 'カートゥーンの世界から来たよ'],
+                        worldId: 'cartoon',
+                        worldLabel: '90sカートゥーン調',
+                        bgGradient: 'from-amber-400 to-orange-500',
+                        imageUrl: createFallbackAvatarSVG('チーズ', 'cartoon')
+                    }
+                },
+                {
+                    id: 'sample_2',
+                    title: 'プロジェクト企画案メモ',
+                    body: '次世代インターフェースの構築と、AIエージェントの自律分散アーキテクチャについての考察。',
+                    monthKey: currentMonth,
+                    createdAt: '2026/11/27',
+                    character: {
+                        name: 'サイバー・ヴァルキリー',
+                        catchphrase: '「全システム、オールグリーン。作戦を開始する。」',
+                        chatter: ['アーキテクチャの最適化完了…', 'ここは平和なフィールドだな', '次のタスクを待機中だ'],
+                        worldId: 'ps_scifi',
+                        worldLabel: 'PS5リアルSF路線',
+                        bgGradient: 'from-slate-700 to-cyan-900',
+                        imageUrl: createFallbackAvatarSVG('サイバー', 'ps_scifi')
+                    }
+                }
+            ];
+            saveMemos();
+        }
+
+        // =========================================================================
+        // アプリ初期化
+        // =========================================================================
+        function init() {
+            selectedMonthKey = getCurrentJSTMonthKey();
+            initStars();
+            loadMemos();
+            if (memos.length === 0) {
+                seedInitialSamples();
+            }
+            applySeasonTheme();
+            updateJSTClock();
+            fetchHiroshimaWeather();
+            renderAll();
+            startSimulationLoop();
+
+            // 毎秒日本時間と空・地面の反映を更新
+            setInterval(updateJSTClock, 1000);
+            // 10分ごとに広島の天気を再取得
+            setInterval(fetchHiroshimaWeather, 600000);
+        }
+
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
